@@ -3,7 +3,7 @@ package posts
 import (
 	"blog-backend/database"
 	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
 
 	_ "github.com/go-sql-driver/mysql"
@@ -15,23 +15,59 @@ type Post struct {
 	Description string `json:"description"`
 }
 
+type DBPost struct {
+	ID          int    `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	Date        string `json:"date"`
+}
+
 var mockDB = []Post{
 	{ID: 1, Title: "Introduction to Go", Description: "Go is fast and simple."},
 	{ID: 2, Title: "Understanding Struct Tags", Description: "Struct tags bridge Go and JSON."},
 }
 
 func GetPosts(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Function called")
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	blogData := []DBPost{}
+
+	rows, err := database.DB.Db.Query(database.GetQuery())
+	if err != nil {
+		log.Println("Database query error:", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+
+	var id int
+	var title string
+	var description string
+	var date string
+
+	for rows.Next() {
+		err := rows.Scan(&id, &title, &description, &date)
+		if err != nil {
+			log.Println("Row scan error:", err)
+			http.Error(w, "Error processing data", http.StatusInternalServerError)
+			return
+		}
+		blogData = append(blogData, DBPost{ID: id, Title: title, Description: description, Date: date})
+	}
+
+	if err = rows.Err(); err != nil {
+		log.Println("Row iteration error:", err)
+		http.Error(w, "Error iterating data", http.StatusInternalServerError)
+		return
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(mockDB)
+	json.NewEncoder(w).Encode(blogData)
 }
 
 func AddPost(w http.ResponseWriter, r *http.Request) {
-	fmt.Println("Adding a new post")
 	if r.Method != http.MethodPost {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -47,10 +83,8 @@ func AddPost(w http.ResponseWriter, r *http.Request) {
 	if newPost.Title == "" || newPost.Description == "" {
 		http.Error(w, "Fill out all the details", http.StatusBadRequest)
 	}
-	fmt.Println("Got the request")
 
-	postAdded, dbError := database.DB.Db.Exec(database.PostAddQuery(), newPost.Title, newPost.Description)
-	fmt.Println(postAdded)
+	_, dbError := database.DB.Db.Exec(database.PostAddQuery(), newPost.Title, newPost.Description)
 
 	if dbError != nil {
 		http.Error(w, dbError.Error(), http.StatusBadRequest)
