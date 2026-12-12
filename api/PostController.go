@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 
 	_ "github.com/go-sql-driver/mysql"
 )
@@ -80,14 +81,19 @@ func AddPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	newPost.Title = strings.TrimSpace(newPost.Title)
+	newPost.Description = strings.TrimSpace(newPost.Description)
 	if newPost.Title == "" || newPost.Description == "" {
 		http.Error(w, "Fill out all the details", http.StatusBadRequest)
+		return
 	}
 
-	_, dbError := database.DB.Db.Exec(database.PostAddQuery(), newPost.Title, newPost.Description)
+	_, dbError := database.DB.Db.ExecContext(r.Context(), database.PostAddQuery(), newPost.Title, newPost.Description)
 
 	if dbError != nil {
-		http.Error(w, dbError.Error(), http.StatusBadRequest)
+		log.Println("Insert post:", dbError)
+		http.Error(w, "Could not save post", http.StatusInternalServerError)
+		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")

@@ -6,6 +6,6 @@ func PostAddQuery() (query string) {
 }
 
 func GetQuery() (query string) {
-	query = `SELECT * FROM POSTS ORDER BY date DESC;`
+	query = `SELECT id, title, description, date FROM POSTS ORDER BY date DESC, id DESC;`
 	return
 }
